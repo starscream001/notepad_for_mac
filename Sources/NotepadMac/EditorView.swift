@@ -71,7 +71,8 @@ final class EditorTab {
     var highlightWork: DispatchWorkItem?
     var dirty: Bool { textView.string != snapshot.savedText || snapshot.encoding != savedEncoding || snapshot.lineEnding != savedEnding }
     var url: URL? { snapshot.path.map { URL(fileURLWithPath: $0) } }
-    var language: String { snapshot.syntaxLanguage ?? Syntax.language(for: url?.pathExtension ?? "") }
+    var fileExtension: String { (url?.pathExtension ?? (snapshot.title as NSString).pathExtension).lowercased() }
+    var language: String { snapshot.syntaxLanguage ?? Syntax.language(for: fileExtension) }
 
     init(_ snapshot: SessionTab, fontSize: CGFloat, wrap: Bool) {
         self.snapshot = snapshot; savedEncoding = snapshot.encoding; savedEnding = snapshot.lineEnding

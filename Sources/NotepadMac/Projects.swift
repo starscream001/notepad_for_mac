@@ -108,7 +108,9 @@ extension AppDelegate {
     }
     func renameTab(_ tab: EditorTab) {
         guard let name = namePrompt(InterfaceLanguage.english ? "Rename tab" : "Переименовать вкладку", value: tab.snapshot.title) else { return }
-        tab.snapshot.title = name; tab.textView.setAccessibilityLabel(name); rebuildTabs(); updateTabLabels(); persist()
+        tab.snapshot.title = name; tab.textView.setAccessibilityLabel(name); rebuildTabs(); updateTabLabels()
+        if tab === current { tab.highlight(); updateStatus(); refreshPreview() }
+        persist()
     }
     func showEmptyProject() {
         selectedID=nil

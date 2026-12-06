@@ -27,7 +27,7 @@ let tabs=[],selected,projects=[],selectedProject=null,looseSelected=null,project
 const langSlot=new Compartment(),themeSlot=new Compartment(),phraseSlot=new Compartment();
 function searchPhrases(){return EditorState.phrases.of(locale==='en'?{}:{'Find':'Найти','Replace':'Заменить на','next':'Далее','previous':'Назад','all':'Выделить все','match case':'Регистр','regexp':'Regex','by word':'Целые слова','replace':'Заменить','replace all':'Заменить всё','close':'Закрыть'});}
 const kafka=SQLDialect.define({keywords:'SELECT FROM WHERE GROUP BY HAVING AS JOIN LEFT RIGHT INNER OUTER ON AND OR NOT NULL TRUE FALSE CREATE STREAM TABLE WITH KAFKA_TOPIC VALUE_FORMAT KEY_FORMAT PARTITIONS REPLICAS EMIT CHANGES INSERT INTO VALUES SET PRINT TOPICS SHOW STREAMS TABLES DESCRIBE EXPLAIN TERMINATE DROP IF EXISTS WINDOW TUMBLING HOPPING SESSION SIZE ADVANCE GRACE PERIOD WITHIN KEY STRUCT ARRAY MAP LATEST_BY_OFFSET EARLIEST_BY_OFFSET COUNT SUM AVG MAX MIN',builtin:'ROWTIME ROWKEY'});
-function lang(tab){if(tab.language!=='auto')return tab.language;const ext=(tab.path||tab.title).split('.').pop().toLowerCase();return ({md:'markdown',markdown:'markdown',html:'html',htm:'html',sql:'sql',psql:'sql',pgsql:'sql',mysql:'sql',ddl:'sql',dml:'sql',ksql:'kafka',ksqldb:'kafka',js:'javascript',jsx:'javascript',ts:'typescript',tsx:'typescript',py:'python',json:'json',css:'css',scss:'css'})[ext]||'text';}
+function lang(tab){if(tab.language && tab.language!=='auto')return tab.language;const ext=(tab.path||tab.title).split('.').pop().toLowerCase();return ({md:'markdown',markdown:'markdown',html:'html',htm:'html',sql:'sql',psql:'sql',pgsql:'sql',mysql:'sql',ddl:'sql',dml:'sql',ksql:'kafka',ksqldb:'kafka',js:'javascript',jsx:'javascript',ts:'typescript',tsx:'typescript',py:'python',json:'json',css:'css',scss:'css'})[ext]||'text';}
 function languageExtension(tab){switch(lang(tab)){case'markdown':return markdown();case'html':return html();case'sql':return sql();case'kafka':return sql({dialect:kafka});case'javascript':return javascript({jsx:true});case'typescript':return javascript({typescript:true,jsx:true});case'python':return python();case'json':return json();case'css':return css();default:return [];}}
 function scheme(){return palettes.find(p=>p.id===settings.colorScheme);}
 function renderSchemes(){const el=$('color-scheme');el.replaceChildren(...[{id:'studio',ru:'Studio',en:'Studio'},...palettes.filter(p=>p.dark===dark())].map(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=locale==='en'?p.en:p.ru;return o;}));el.value=scheme()?.id||'studio';}
@@ -60,7 +60,18 @@ function status(){const t=current();if(!t||!view)return;const sel=view.state.sel
 async function open(){if(busy)return;busy=true;try{await flush();const opened=await call('open');capture();for(const t of opened){archivedTabs=archivedTabs.filter(x=>x.id!==t.id);if(!tabs.some(x=>x.id===t.id))tabs.push(t);}if(opened.length)select(opened.at(-1).id);}catch(e){notice(e.message);}finally{busy=false;}}
 async function save(as=false){const t=current();if(!t||busy||syncBusy)return false;busy=true;try{capture();await call('snapshot',snapshot());const saved=await call('save',t,as);if(!saved)return false;Object.assign(t,saved);renderTabs();status();refreshPreview();await flush();return true;}catch(e){notice(e.message);return false;}finally{busy=false;}}
 async function closeTab(id){const t=tabs.find(t=>t.id===id);if(!t)return;if(id===selected)capture();const index=groupTabs().indexOf(t);archivedTabs=archivedTabs.filter(x=>x.id!==id);archivedTabs.push({...t});tabs.splice(tabs.indexOf(t),1);states.delete(id);if(!groupTabs().length){emptyProject();}else if(id===selected){view?.destroy();view=null;selected=null;select(groupTabs()[Math.min(index,groupTabs().length-1)].id);}else renderTabs();await flush();}
-function refreshPreview(){clearTimeout(previewTimer);if(!preview)return;previewTimer=setTimeout(()=>{const t=current();if(!t)return;$('rendered').srcdoc=previewDocument(t.text,lang(t),dark(),marked,DOMPurify);},200);}
+function refreshPreview() {
+  clearTimeout(previewTimer);
+  if (!preview) return;
+  previewTimer = setTimeout(() => {
+    const tab = current();
+    if (!tab) return;
+    const syntax = lang(tab);
+    const automatic = !tab.language || tab.language === 'auto';
+    const kind = automatic && syntax === 'text' ? 'auto' : syntax;
+    $('rendered').srcdoc = previewDocument(tab.text, kind, dark(), marked, DOMPurify);
+  }, 200);
+}
 function togglePreview(){preview=!preview;$('preview-pane').hidden=!preview;$('divider').hidden=!preview;$('preview').setAttribute('aria-pressed',String(preview));refreshPreview();}
 function applyTheme(){
 if(scheme()&&scheme().dark!==dark())settings.colorScheme='studio';
@@ -76,7 +87,13 @@ function tabTitle(tab){return projectCore.title(tab,projects);}
 function namePrompt(title,value,action){nameAction=action;$('name-title').textContent=title;$('name-value').value=value;$('name-error').textContent='';$('name-dialog').showModal();$('name-value').focus();$('name-value').select();}
 $('name-form').onsubmit=e=>{e.preventDefault();const value=$('name-value').value.trim();if(!value||/[\n\r/\\]/.test(value)||value.length>80){$('name-error').textContent=locale==='en'?'Enter a name, up to 80 characters, without slashes.':'Введите название до 80 символов, без слешей.';return;}$('name-dialog').close();nameAction?.(value);nameAction=null;};
 $('name-cancel').onclick=()=>$('name-dialog').close();
-function renameTab(tab){namePrompt(locale==='en'?'Rename tab':'Переименовать вкладку',tab.title,name=>{tab.title=name;renderTabs();schedule();});}
+function renameTab(tab){namePrompt(locale==='en'?'Rename tab':'Переименовать вкладку',tab.title,name=>{tab.title=name;
+ if(tab===current()){
+   view?.dispatch({effects:langSlot.reconfigure(languageExtension(tab))});
+   status();
+   refreshPreview();
+ }
+ renderTabs();schedule();});}
 function switchProject(id){capture();selectedProject=id;const p=projects.find(p=>p.id===id),tab=projectCore.chosen(tabs,id,p?.selected||(id===null?looseSelected:null));if(tab)select(tab.id);else emptyProject();renderTabs();schedule();}
 function renderProjects(){
  const signature=JSON.stringify([locale,selected,selectedProject,projects,[...tabs,...archivedTabs].map(t=>[t.id,t.projectId,t.title,dirty(t)])]);if(signature===projectSignature)return;projectSignature=signature;

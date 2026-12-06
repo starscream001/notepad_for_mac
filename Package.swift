@@ -7,7 +7,7 @@ let package = Package(
     products: [.executable(name: "NotepadMac", targets: ["NotepadMac"])],
     targets: [
         .target(name: "NotepadCore"),
-        .executableTarget(name: "NotepadMac", dependencies: ["NotepadCore"]),
+        .executableTarget(name: "NotepadMac", dependencies: ["NotepadCore"], resources: [.copy("Resources/marked.js")]),
         .executableTarget(name: "NotepadUpdater", dependencies: ["NotepadCore"]),
         .executableTarget(name: "CoreChecks", dependencies: ["NotepadCore"], path: "Tests/NotepadCoreTests")
     ]

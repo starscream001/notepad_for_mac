@@ -27,7 +27,8 @@ final class PreviewPane: NSObject, WKNavigationDelegate {
             web.topAnchor.constraint(equalTo: view.topAnchor),
             web.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        if let url = Bundle.main.url(forResource: "marked", withExtension: "js"),
+        if let url = Bundle.main.url(forResource: "marked", withExtension: "js")
+            ?? Bundle.module.url(forResource: "marked", withExtension: "js"),
            let script = try? String(contentsOf: url, encoding: .utf8) {
             parser.evaluateScript(script)
             parser.evaluateScript("function renderMarkdown(source) { return marked.parse(source, {gfm:true}); }")
@@ -36,8 +37,9 @@ final class PreviewPane: NSObject, WKNavigationDelegate {
 
     func update(_ tab: EditorTab?, visible: Bool) {
         pending?.cancel()
-        guard visible, let tab else { return }
         revision += 1
+        guard visible else { return }
+        guard let tab else { show(""); return }
         let token = revision
         let work = DispatchWorkItem { [weak self, weak tab] in
             guard let self, let tab, token == self.revision else { return }
@@ -53,9 +55,15 @@ final class PreviewPane: NSObject, WKNavigationDelegate {
             show(InterfaceLanguage.english ? "<p>Preview is available for documents up to 2 MB. Editing remains available.</p>" : "<p>Предпросмотр доступен для документов до 2 МБ. Редактирование остаётся доступным.</p>")
             return
         }
-        let ext = tab.url?.pathExtension.lowercased() ?? ""
-        let markdown = tab.language == "Markdown"
-        let html = ["html", "htm"].contains(ext) || (tab.snapshot.syntaxLanguage == "HTML / XML")
+        let automatic = tab.snapshot.syntaxLanguage == nil
+        let inferFromText = automatic && tab.language == "Обычный текст"
+        let startsWithTag = inferFromText && source.range(
+            of: #"^\s*<(?:!doctype\s+html|[a-z][a-z0-9-]*)(?:\s|/?>)"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+        let html = startsWithTag || tab.snapshot.syntaxLanguage == "HTML / XML"
+            || (automatic && ["html", "htm"].contains(tab.fileExtension))
+        let markdown = tab.language == "Markdown" || (inferFromText && !html)
         guard markdown || html else {
             show(InterfaceLanguage.english ? "<h2>Preview</h2><p>Open Markdown or HTML, or choose Markdown / HTML syntax for a new tab in the status bar.</p>" : "<h2>Предпросмотр</h2><p>Откройте Markdown или HTML. Для новой вкладки выберите язык Markdown или HTML / XML внизу окна.</p>")
             return
