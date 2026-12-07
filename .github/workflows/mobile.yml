@@ -78,8 +78,9 @@ jobs:
           ram-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           script: |
+            adb shell wm dismiss-keyguard
             adb shell settings put secure show_ime_with_hard_keyboard 1
-            ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true :app:connectedDebugAndroidTest
+            ./gradlew --no-daemon -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true :app:connectedDebugAndroidTest || { adb pull /sdcard/Android/data/io.github.starscream001.notepad.mobile/files/android14-tablet-failure.png ../release/android14-tablet-failure.png; exit 1; }
             adb pull /sdcard/Android/data/io.github.starscream001.notepad.mobile/files/android14-tablet-keyboard.png ../release/android14-tablet-keyboard.png
       - uses: actions/upload-artifact@v4
         if: always()
@@ -87,7 +88,7 @@ jobs:
           name: Notepad-Mobile-Android-QA
           path: |
             mobile/android/app/build/reports/androidTests/
-            mobile/release/android14-tablet-keyboard.png
+            mobile/release/android14-tablet-*.png
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
